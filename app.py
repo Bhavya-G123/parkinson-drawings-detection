@@ -1,5 +1,5 @@
-
 import os
+import urllib.request
 import numpy as np
 import streamlit as st
 from PIL import Image
@@ -9,7 +9,21 @@ from tensorflow.keras import layers
 
 MODEL_NAME = "ResNet50"
 CLASSES = ["healthy", "parkinson"]
-WEIGHTS = os.path.join(os.path.dirname(__file__), "best_model.weights.h5")
+WEIGHTS = os.path.join(os.path.dirname(os.path.abspath(__file__)), "best_model.weights.h5")
+
+# Weights live in a GitHub Release (too big for the repo itself).
+DEFAULT_URL = ("https://github.com/Bhavya-G123/parkinson-drawings-detection/"
+               "releases/download/v1.0/best_model.weights.h5")
+try:
+    WEIGHTS_URL = st.secrets["WEIGHTS_URL"]
+except Exception:
+    WEIGHTS_URL = DEFAULT_URL
+
+
+def ensure_weights():
+    if not os.path.exists(WEIGHTS) or os.path.getsize(WEIGHTS) < 1_000_000:
+        with st.spinner("Downloading model weights (about 166 MB), one-time setup..."):
+            urllib.request.urlretrieve(WEIGHTS_URL, WEIGHTS)
 
 
 def build_cnn():
@@ -42,6 +56,7 @@ def build_transfer(name):
 
 @st.cache_resource
 def load_model():
+    ensure_weights()
     model = build_cnn() if MODEL_NAME == "CNN" else build_transfer(MODEL_NAME)
     model.load_weights(WEIGHTS)
     return model
@@ -63,6 +78,6 @@ if file is not None:
         st.error(f"Prediction: **Parkinson** ({conf:.1%} confidence)")
     else:
         st.success(f"Prediction: **Healthy** ({conf:.1%} confidence)")
-    st.progress(prob, text=f"Parkinson probability: {prob:.1%}")
+    st.progress(min(max(prob, 0.0), 1.0), text=f"Parkinson probability: {prob:.1%}")
 
 st.caption("Educational project only. This is not a medical diagnostic tool.")
